@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>虚拟操盘室 · 虚构教学游戏</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🎮 虚拟操盘室 <span class="badge-fiction">虚构教学游戏</span></div>
+  <div class="top-stats" id="topStats">
+    <span>现价 <b id="topPrice">--</b> <i id="topChg">--</i></span>
+    <span id="topDate">第1天</span>
+    <span>现金 <b id="topCash">--</b></span>
+    <span>总资产 <b id="topAssets">--</b></span>
+    <span>监管风险 <b id="topRisk">0</b></span>
+  </div>
+  <div class="userbox" id="userBox">
+    <span id="userLabel">未登录（游客模式，进度不保存）</span>
+    <button id="btnAuth">注册 / 登录</button>
+    <button id="btnLogout" class="hidden">退出</button>
+  </div>
+</header>
+<div class="warn-bar">⚠️ 本游戏纯属虚构教学：所有股票、板块、人物均为虚构。现实中操纵股价、内幕交易、散布虚假信息均属违法行为——游戏中标明「现实违法」的手法，切勿在真实市场使用。</div>
+
+<main class="layout">
+  <section class="left">
+    <div class="card stock-head">
+      <div>
+        <h1 id="stockTitle">脑机未来 <span class="code">900000</span> <span id="watchTag"></span></h1>
+        <div class="sub" id="stockSub">脑机接口 · 流通盘 2000万股 · 开盘 18.88元</div>
+      </div>
+      <div class="price-box">
+        <div class="big-price" id="bigPrice">18.88</div>
+        <div id="bigChg">+0.00% · +0.00元</div>
+        <div class="sector-line" id="sectorLine">板块 -- · 热度 --</div>
+      </div>
+      <button id="btnBackMain" class="hidden">← 回主票</button>
+    </div>
+
+    <div class="card chart-card">
+      <div class="chart-tools">
+        <div class="tabs">
+          <button class="tab active" data-chart="minute">分时图</button>
+          <button class="tab" data-chart="daily">日K</button>
+        </div>
+        <label class="danmu-toggle">弹幕 <input type="checkbox" id="danmuSwitch" checked> <span id="danmuState">开</span></label>
+        <span class="hint">点 K 线查看当日行情 · 青色线为板块对照线</span>
+      </div>
+      <div class="chart-wrap" id="chartWrap">
+        <canvas id="chart" width="900" height="340"></canvas>
+        <div class="danmu-layer" id="danmuLayer"></div>
+      </div>
+      <div class="k-info" id="kInfo">点击日K柱查看当日开 / 高 / 低 / 收、涨跌幅与成交量。</div>
+      <div class="legend">— 主票价格 &nbsp; <span class="cyan">— 板块对照（青色）</span> &nbsp; <span class="orange">— 玩家成本</span> &nbsp; <span class="purple">— 散户成本</span></div>
+      <div class="book">
+        <h3>五档盘口 <span class="small">封单托底 / 挂墙压价会真实挂进盘口，30 tick 后自动撤单</span></h3>
+        <div class="book-cols">
+          <div><h4>卖盘</h4><div id="askBook"></div></div>
+          <div><h4>买盘</h4><div id="bidBook"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>市场板块 · 6 板块 / 24 只个股 <span class="small">点板块展开个股；点个股切图看盘</span></h2>
+      <div id="sectorGrid" class="sector-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>持仓总览</h2>
+      <div id="holdSummary" class="hold-summary"></div>
+      <table class="tbl"><thead><tr><th>下单员</th><th>股数</th><th>市值</th><th>成本</th><th>占总仓</th></tr></thead><tbody id="placerTable"></tbody></table>
+      <div class="small" id="linkedHold"></div>
+    </div>
+  </section>
+
+  <aside class="right">
+    <div class="card" id="commandCard">
+      <h2>指挥台 · BOSS 操盘</h2>
+      <div class="row"><label>下单员</label><div class="chips" id="placerChips"></div></div>
+      <div class="row"><label>指令 <span class="small">带 ⚠️ 的手法现实违法，仅限游戏教学</span></label><div class="chips cmds" id="cmdChips"></div></div>
+      <div class="row"><label>金额</label><div class="chips" id="amountChips"></div></div>
+      <div class="row"><label>下单方式</label>
+        <div class="chips"><button class="chip active" data-mode="big">大单</button><button class="chip" data-mode="machine">机器单</button></div>
+        <span class="small">机器单：总额拆成每笔 20 / 50 / 80 手，每 tick 自动成交一笔，冲击与监管风险远低于大单。</span>
+      </div>
+      <div class="row hidden" id="machineRow"><label>每笔手数</label><div class="chips" id="machineHands"></div></div>
+      <button id="btnExecute" class="btn-primary">执行指令</button>
+      <div id="machinePanel" class="machine-panel hidden"></div>
+      <div class="cooldowns" id="cooldowns"></div>
+      <div class="clock">🕐 <span id="clockText">09:30</span> · 第 <span id="dayText">1</span> 天 · tick <span id="tickText">0</span>/240
+        <button id="btnTick">推进 1 tick</button>
+        <button id="btnAuto">▶ 自动推进</button>
+        <button id="btnClose">收盘结算</button>
+        <button id="btnNextDay">次日延续</button>
+        <button id="btnRestart">重新开局</button>
+      </div>
+      <div class="small">游戏内加速时钟：每 tick 约 1 分钟交易时间，全天 240 tick 跑完后收盘评级结算。</div>
+    </div>
+
+    <div class="card">
+      <h2>联动操盘</h2>
+      <div>联动目标：<select id="linkedSelect"></select> <span class="small">默认龙头 神经云科</span></div>
+      <div class="small">同板块联动强，跨板块明显弱。扫货点火拉板块带动主票；打压出货压板块拖累主票低吸。</div>
+      <div class="row"><button id="btnIgnite" class="btn-primary">🔥 扫货点火（联动股）</button>
+      <button id="btnSuppress" class="btn-danger">📉 打压出货（联动股）</button></div>
+      <div class="small" id="linkedInfo"></div>
+    </div>
+
+    <div class="card">
+      <h2>散户与风控 <span class="small">仅 BOSS 可见</span></h2>
+      <div class="meters">
+        <div>FOMO <div class="meter"><i id="fomoBar"></i></div><span id="fomoVal">50</span></div>
+        <div>恐慌 <div class="meter"><i id="panicBar"></i></div><span id="panicVal">30</span></div>
+        <div>控盘度 <div class="meter"><i id="controlBar"></i></div><span id="controlVal">--</span></div>
+        <div>监管风险 <div class="meter risk"><i id="riskBar"></i></div><span id="riskVal">0</span></div>
+      </div>
+      <div>散户成本 <b id="retailCost">--</b> · 玩家成本 <b id="playerCost">--</b> · 已收割 <b id="harvested">0元</b></div>
+      <h3>止损地图（散户止损单密集区）</h3>
+      <div id="stopMap" class="stopmap"></div>
+      <div class="small">价格击穿密集区会触发连环强平与爆仓播报。</div>
+    </div>
+
+    <div class="card">
+      <h2>操作日志</h2>
+      <div id="logBox" class="log"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="mobile-bar">
+  <button onclick="document.getElementById('commandCard').scrollIntoView({behavior:'smooth'})">指挥台</button>
+  <button onclick="document.getElementById('chartWrap').scrollIntoView({behavior:'smooth'})">图表</button>
+  <button id="btnTick2">推进 tick</button>
+</div>
+
+<!-- 登录弹窗 -->
+<div class="modal hidden" id="authModal">
+  <div class="modal-box">
+    <h2>注册 / 登录</h2>
+    <p class="small">邮箱或手机号 + 密码即可。不发验证码，<b>请务必记住密码</b>，换设备登录接着玩。</p>
+    <input id="authAccount" placeholder="邮箱或手机号">
+    <input id="authPassword" type="password" placeholder="密码（至少 6 位）">
+    <div class="row"><button id="btnDoLogin" class="btn-primary">登录</button><button id="btnDoRegister">注册新账号</button><button id="btnAuthClose">关闭</button></div>
+    <div id="authMsg" class="small"></div>
+    <hr>
+    <h3>账号管理</h3>
+    <input id="oldPw" type="password" placeholder="原密码">
+    <input id="newPw" type="password" placeholder="新密码（至少 6 位）">
+    <div class="row"><button id="btnChangePw">改密码</button><button id="btnResetSave" class="btn-danger">重置进度（从第 1 天重开）</button></div>
+    <div id="acctMsg" class="small"></div>
+  </div>
+</div>
+<div class="modal hidden" id="endModal"><div class="modal-box"><h2 id="endTitle">收盘结算</h2><div id="endBody"></div><button id="btnEndClose" class="btn-primary">知道了</button></div></div>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
