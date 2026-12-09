@@ -38,12 +38,26 @@ function walkStep(price, openPrice, rnd, vol) {
   return price * (1 + meanRev + shock);
 }
 // 买卖冲击：金额越大冲击越大；机器单单笔冲击按手数折算，远小于一笔大单
-// amount: 元；price: 现价；returns 涨跌幅（小数）
 function impactPct(amount, price, isMachineChunk) {
   const shares = amount / price;
   const base = shares / 2000000; // 相对 200万股流通盘的比例感
-  const pct = Math.tanh(base * 0.9) * 0.09; // 单笔大单上限约 9%：2000万约 +3.9%，1000万约 +2.0%
+  const pct = Math.tanh(base * 0.9) * 0.09; // 单笔大单上限约 9%
   return isMachineChunk ? pct * 0.18 : pct;
+}
+// IPO 定价：估值 / 总股本；三档定价系数（保守 0.9 / 均衡 1.0 / 激进 1.2），定价太贪会认购不足、首日破发
+function ipoPrice(valuation, totalShares, tier) {
+  const k = tier === 'conservative' ? 0.9 : tier === 'aggressive' ? 1.2 : 1.0;
+  return +(valuation / totalShares * k).toFixed(2);
+}
+function ipoSubscription(tier, rnd01) {
+  // 认购率：激进定价认购不足概率高
+  if (tier === 'aggressive') return rnd01 < 0.55 ? 0.6 + rnd01 * 0.2 : 0.95;
+  if (tier === 'conservative') return 1;
+  return rnd01 < 0.15 ? 0.9 : 1;
+}
+// 围猎强度推进：每 tick 按攻击方压力上升，护盘手段按效果压回
+function siegeStep(intensity, pressure, defence) {
+  return Math.max(0, Math.min(100, intensity + pressure - defence));
 }
 function fmtMoney(n) {
   if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(2) + '亿';
@@ -52,4 +66,4 @@ function fmtMoney(n) {
 }
 function fmtNum(n) { return Number(n).toLocaleString('zh-CN'); }
 // 暴露给浏览器全局（app.js 用）
-window.DealingEngine = { mulberry32, hashSeed, genHistory, walkStep, impactPct, fmtMoney, fmtNum };
+window.DealingEngine = { mulberry32, hashSeed, genHistory, walkStep, impactPct, ipoPrice, ipoSubscription, siegeStep, fmtMoney, fmtNum };

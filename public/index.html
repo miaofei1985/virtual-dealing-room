@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>虚拟操盘室 · 虚构教学游戏</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -23,13 +23,24 @@
   </div>
 </header>
 <div class="warn-bar">⚠️ 本游戏纯属虚构教学：所有股票、板块、人物均为虚构。现实中操纵股价、内幕交易、散布虚假信息均属违法行为——游戏中标明「现实违法」的手法，切勿在真实市场使用。</div>
+<div class="alert-bar hidden" id="alertBar"></div>
 
-<main class="layout">
+<!-- 一级导航：操盘室 / 市场板块 / 实业帝国 / 联机大厅 -->
+<nav class="nav-tabs" id="navTabs">
+  <button class="nav-tab active" data-nav="dealing">🏦 操盘室 <span class="nav-badge hidden" id="badgeDealing"></span></button>
+  <button class="nav-tab" data-nav="market">📊 市场板块</button>
+  <button class="nav-tab" data-nav="empire">🏭 实业帝国 <span class="nav-badge hidden" id="badgeEmpire"></span></button>
+  <button class="nav-tab" data-nav="arena">⚔️ 联机大厅 <span class="nav-badge" id="badgeArena">LIVE</span></button>
+</nav>
+
+<!-- ===== 一级页签：操盘室 ===== -->
+<main class="view active" id="view-dealing">
+  <div class="layout">
   <section class="left">
     <div class="card stock-head">
       <div>
         <h1 id="stockTitle">脑机未来 <span class="code">900000</span> <span id="watchTag"></span></h1>
-        <div class="sub" id="stockSub">脑机接口 · 流通盘 2000万股 · 开盘 18.88元</div>
+        <div class="sub" id="stockSub">脑机接口 · 总股本 2亿股 · 开盘 18.88元</div>
       </div>
       <div class="price-box">
         <div class="big-price" id="bigPrice">18.88</div>
@@ -54,25 +65,25 @@
       </div>
       <div class="k-info" id="kInfo">点击日K柱查看当日开 / 高 / 低 / 收、涨跌幅与成交量。</div>
       <div class="legend">— 主票价格 &nbsp; <span class="cyan">— 板块对照（青色）</span> &nbsp; <span class="orange">— 玩家成本</span> &nbsp; <span class="purple">— 散户成本</span></div>
-      <div class="book">
-        <h3>五档盘口 <span class="small">封单托底 / 挂墙压价会真实挂进盘口，30 tick 后自动撤单</span></h3>
-        <div class="book-cols">
-          <div><h4>卖盘</h4><div id="askBook"></div></div>
-          <div><h4>买盘</h4><div id="bidBook"></div></div>
+      <div class="fold">
+        <button class="fold-head" data-fold="bookFold">五档盘口 <span class="fold-summary" id="bookSummary"></span><span class="fold-arrow">▾</span></button>
+        <div class="fold-body" id="bookFold">
+          <div class="small">封单托底 / 挂墙压价会真实挂进盘口，30 tick 后自动撤单</div>
+          <div class="book-cols">
+            <div><h4>卖盘</h4><div id="askBook"></div></div>
+            <div><h4>买盘</h4><div id="bidBook"></div></div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="card">
-      <h2>市场板块 · 6 板块 / 24 只个股 <span class="small">点板块展开个股；点个股切图看盘</span></h2>
-      <div id="sectorGrid" class="sector-grid"></div>
-    </div>
-
-    <div class="card">
-      <h2>持仓总览</h2>
-      <div id="holdSummary" class="hold-summary"></div>
-      <table class="tbl"><thead><tr><th>下单员</th><th>股数</th><th>市值</th><th>成本</th><th>占总仓</th></tr></thead><tbody id="placerTable"></tbody></table>
-      <div class="small" id="linkedHold"></div>
+    <div class="card fold-card">
+      <button class="fold-head" data-fold="holdFold">持仓总览 <span class="fold-summary" id="holdSummaryMini"></span><span class="fold-arrow">▾</span></button>
+      <div class="fold-body" id="holdFold">
+        <div id="holdSummary" class="hold-summary"></div>
+        <table class="tbl"><thead><tr><th>下单员</th><th>股数</th><th>市值</th><th>成本</th><th>占总仓</th></tr></thead><tbody id="placerTable"></tbody></table>
+        <div class="small" id="linkedHold"></div>
+      </div>
     </div>
   </section>
 
@@ -80,16 +91,21 @@
     <div class="card" id="commandCard">
       <h2>指挥台 · BOSS 操盘</h2>
       <div class="row"><label>下单员</label><div class="chips" id="placerChips"></div></div>
-      <div class="row"><label>指令 <span class="small">带 ⚠️ 的手法现实违法，仅限游戏教学</span></label><div class="chips cmds" id="cmdChips"></div></div>
-      <div class="row"><label>金额</label><div class="chips" id="amountChips"></div></div>
-      <div class="row"><label>下单方式</label>
-        <div class="chips"><button class="chip active" data-mode="big">大单</button><button class="chip" data-mode="machine">机器单</button></div>
-        <span class="small">机器单：总额拆成每笔 20 / 50 / 80 手，每 tick 自动成交一笔，冲击与监管风险远低于大单。</span>
+      <div class="fold">
+        <button class="fold-head" data-fold="cmdFold">操控手段 <span class="fold-summary">8 种 · 带 ⚠️ 的手法现实违法，仅限游戏教学</span><span class="fold-arrow">▾</span></button>
+        <div class="fold-body" id="cmdFold">
+          <div class="chips cmds" id="cmdChips"></div>
+          <div class="row"><label>金额</label><div class="chips" id="amountChips"></div></div>
+          <div class="row"><label>下单方式</label>
+            <div class="chips"><button class="chip active" data-mode="big">大单</button><button class="chip" data-mode="machine">机器单</button></div>
+            <span class="small">机器单：总额拆成每笔 20 / 50 / 80 手，每 tick 自动成交一笔，冲击与监管风险远低于大单。</span>
+          </div>
+          <div class="row hidden" id="machineRow"><label>每笔手数</label><div class="chips" id="machineHands"></div></div>
+          <button id="btnExecute" class="btn-primary">执行指令</button>
+          <div id="machinePanel" class="machine-panel hidden"></div>
+          <div class="cooldowns" id="cooldowns"></div>
+        </div>
       </div>
-      <div class="row hidden" id="machineRow"><label>每笔手数</label><div class="chips" id="machineHands"></div></div>
-      <button id="btnExecute" class="btn-primary">执行指令</button>
-      <div id="machinePanel" class="machine-panel hidden"></div>
-      <div class="cooldowns" id="cooldowns"></div>
       <div class="clock">🕐 <span id="clockText">09:30</span> · 第 <span id="dayText">1</span> 天 · tick <span id="tickText">0</span>/240
         <button id="btnTick">推进 1 tick</button>
         <button id="btnAuto">▶ 自动推进</button>
@@ -100,27 +116,31 @@
       <div class="small">游戏内加速时钟：每 tick 约 1 分钟交易时间，全天 240 tick 跑完后收盘评级结算。</div>
     </div>
 
-    <div class="card">
-      <h2>联动操盘</h2>
-      <div>联动目标：<select id="linkedSelect"></select> <span class="small">默认龙头 神经云科</span></div>
-      <div class="small">同板块联动强，跨板块明显弱。扫货点火拉板块带动主票；打压出货压板块拖累主票低吸。</div>
-      <div class="row"><button id="btnIgnite" class="btn-primary">🔥 扫货点火（联动股）</button>
-      <button id="btnSuppress" class="btn-danger">📉 打压出货（联动股）</button></div>
-      <div class="small" id="linkedInfo"></div>
+    <div class="card fold-card">
+      <button class="fold-head" data-fold="linkFold">联动操盘 <span class="fold-summary" id="linkSummary"></span><span class="fold-arrow">▾</span></button>
+      <div class="fold-body" id="linkFold">
+        <div>联动目标：<select id="linkedSelect"></select> <span class="small">默认龙头 神经云科</span></div>
+        <div class="small">同板块联动强，跨板块明显弱。扫货点火拉板块带动主票；打压出货压板块拖累主票低吸。</div>
+        <div class="row"><button id="btnIgnite" class="btn-primary">🔥 扫货点火（联动股）</button>
+        <button id="btnSuppress" class="btn-danger">📉 打压出货（联动股）</button></div>
+        <div class="small" id="linkedInfo"></div>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>散户与风控 <span class="small">仅 BOSS 可见</span></h2>
-      <div class="meters">
-        <div>FOMO <div class="meter"><i id="fomoBar"></i></div><span id="fomoVal">50</span></div>
-        <div>恐慌 <div class="meter"><i id="panicBar"></i></div><span id="panicVal">30</span></div>
-        <div>控盘度 <div class="meter"><i id="controlBar"></i></div><span id="controlVal">--</span></div>
-        <div>监管风险 <div class="meter risk"><i id="riskBar"></i></div><span id="riskVal">0</span></div>
+    <div class="card fold-card">
+      <button class="fold-head" data-fold="retailFold">散户与风控 <span class="fold-summary">仅 BOSS 可见</span><span class="fold-arrow">▾</span></button>
+      <div class="fold-body" id="retailFold">
+        <div class="meters">
+          <div>FOMO <div class="meter"><i id="fomoBar"></i></div><span id="fomoVal">50</span></div>
+          <div>恐慌 <div class="meter"><i id="panicBar"></i></div><span id="panicVal">30</span></div>
+          <div>控盘度 <div class="meter"><i id="controlBar"></i></div><span id="controlVal">--</span></div>
+          <div>监管风险 <div class="meter risk"><i id="riskBar"></i></div><span id="riskVal">0</span></div>
+        </div>
+        <div>散户成本 <b id="retailCost">--</b> · 玩家成本 <b id="playerCost">--</b> · 已收割 <b id="harvested">0元</b></div>
+        <h3>止损地图（散户止损单密集区）</h3>
+        <div id="stopMap" class="stopmap"></div>
+        <div class="small">价格击穿密集区会触发连环强平与爆仓播报。</div>
       </div>
-      <div>散户成本 <b id="retailCost">--</b> · 玩家成本 <b id="playerCost">--</b> · 已收割 <b id="harvested">0元</b></div>
-      <h3>止损地图（散户止损单密集区）</h3>
-      <div id="stopMap" class="stopmap"></div>
-      <div class="small">价格击穿密集区会触发连环强平与爆仓播报。</div>
     </div>
 
     <div class="card">
@@ -128,17 +148,109 @@
       <div id="logBox" class="log"></div>
     </div>
   </aside>
+  </div>
+</main>
+
+<!-- ===== 一级页签：市场板块 ===== -->
+<main class="view" id="view-market">
+  <div class="layout single">
+    <div class="card">
+      <h2>市场板块 · 6 板块 / 24 只个股 + 自家上市公司 <span class="small">点板块展开个股；点个股切图看盘；自家上市公司计入板块涨跌，也能当龙头</span></h2>
+      <div id="sectorGrid" class="sector-grid"></div>
+    </div>
+  </div>
+</main>
+
+<!-- ===== 一级页签：实业帝国 ===== -->
+<main class="view" id="view-empire">
+  <div class="layout single">
+    <div class="card">
+      <h2>实业帝国 <span class="small">操盘赚钱 → 做实业 → 收购 → 上市 → 发股护盘。上市后你从猎手变猎物。</span></h2>
+      <div id="empireSummary" class="hold-summary"></div>
+      <div class="ipo-progress"><span>上市筹备：</span><div class="meter"><i id="ipoProgressBar"></i></div><span id="ipoProgressText"></span></div>
+      <div class="subtabs" id="empireTabs">
+        <button class="subtab active" data-emp="ipo">上市护盘</button>
+        <button class="subtab" data-emp="mine">我的公司 <span class="nav-badge" id="badgeMine"></span></button>
+        <button class="subtab" data-emp="targets">收购标的 <span class="nav-badge">18</span></button>
+        <button class="subtab" data-emp="npc">人物剧情 <span class="nav-badge hidden" id="badgeNpc"></span></button>
+        <button class="subtab" data-emp="endings">终局图鉴</button>
+      </div>
+
+      <div class="subview active" id="emp-ipo">
+        <div id="ipoPanel"></div>
+        <div id="siegePanel"></div>
+        <div id="spinoffPanel"></div>
+      </div>
+      <div class="subview" id="emp-mine">
+        <div class="small">公司每天收盘结算利润进现金（上市后进募集资金专户）；整合期利润打折，同板块两家以上有协同加成；没尽调可能爆雷商誉减值。</div>
+        <div id="myCompanies"></div>
+        <div id="debtPanel"></div>
+      </div>
+      <div class="subview" id="emp-targets">
+        <div class="small">先花钱尽调：看清暗雷，还能压价 8%。全款或分期（首付 40%，余款变负债收日息）收购。标的要价随板块热度涨跌。</div>
+        <div id="targetGrid" class="target-grid"></div>
+      </div>
+      <div class="subview" id="emp-npc">
+        <div class="small">人物关系会记账：信任、利益绑定、把柄、声誉。剧情事件弹窗时行情暂停，每个选择都会改变关系、股价或现金。</div>
+        <div id="npcList"></div>
+      </div>
+      <div class="subview" id="emp-endings">
+        <div id="endingList"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ===== 一级页签：联机大厅（联机竞技场） ===== -->
+<main class="view" id="view-arena">
+  <div class="layout single">
+    <div class="arena-hero">
+      <div class="live-dot">● LIVE</div>
+      <h1>联机竞技场</h1>
+      <p class="arena-sub">同一张盘 · 能互相影响 · 能看热闹</p>
+      <div class="hero-cards">
+        <div class="hero-card"><span>我的积分</span><b id="heroPoints">0</b></div>
+        <div class="hero-card"><span>今日最高分</span><b id="heroTop">--</b></div>
+        <div class="hero-card"><span>今日场次</span><b id="heroGames">0</b></div>
+      </div>
+      <div class="marquee"><div class="marquee-inner" id="arenaMarquee">欢迎来到联机竞技场 —— 每日同盘、财阀对战、交易大厅，等你来战。</div></div>
+    </div>
+    <div class="arena-modes">
+      <button class="mode-card red" data-arena="daily"><b>📅 每日同盘</b><span>同票同新闻 · 一天一局</span></button>
+      <button class="mode-card gold" data-arena="clan"><b>🤝 财阀对战</b><span>组帮派 · 抢控制权</span></button>
+      <button class="mode-card cyan" data-arena="hall"><b>👀 交易大厅</b><span>观战 · 竞猜 · 回放</span></button>
+    </div>
+    <div class="card">
+      <div class="subtabs" id="arenaTabs">
+        <button class="subtab active" data-arena="daily">每日同盘竞技</button>
+        <button class="subtab" data-arena="clan">帮派财阀对战</button>
+        <button class="subtab" data-arena="hall">交易大厅与观战</button>
+      </div>
+      <div class="subview active" id="arena-daily">
+        <div id="arenaDaily"></div>
+        <div id="arenaBoard"></div>
+      </div>
+      <div class="subview" id="arena-clan">
+        <div id="clanPanel"></div>
+      </div>
+      <div class="subview" id="arena-hall">
+        <div id="hallPanel"></div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <div class="mobile-bar">
-  <button onclick="document.getElementById('commandCard').scrollIntoView({behavior:'smooth'})">指挥台</button>
-  <button onclick="document.getElementById('chartWrap').scrollIntoView({behavior:'smooth'})">图表</button>
-  <button id="btnTick2">推进 tick</button>
+  <button data-nav="dealing">操盘室</button>
+  <button data-nav="market">市场</button>
+  <button data-nav="empire">实业</button>
+  <button data-nav="arena">联机</button>
 </div>
 
 <!-- 登录弹窗 -->
 <div class="modal hidden" id="authModal">
   <div class="modal-box">
+    <div class="sheet-handle"></div>
     <h2>注册 / 登录</h2>
     <p class="small">邮箱或手机号 + 密码即可。不发验证码，<b>请务必记住密码</b>，换设备登录接着玩。</p>
     <input id="authAccount" placeholder="邮箱或手机号">
@@ -153,7 +265,20 @@
     <div id="acctMsg" class="small"></div>
   </div>
 </div>
-<div class="modal hidden" id="endModal"><div class="modal-box"><h2 id="endTitle">收盘结算</h2><div id="endBody"></div><button id="btnEndClose" class="btn-primary">知道了</button></div></div>
+<div class="modal hidden" id="endModal"><div class="modal-box"><div class="sheet-handle"></div><h2 id="endTitle">收盘结算</h2><div id="endBody"></div><button id="btnEndClose" class="btn-primary">知道了</button></div></div>
+
+<!-- 剧情事件弹窗（行情暂停） -->
+<div class="modal hidden" id="eventModal">
+  <div class="modal-box">
+    <div class="sheet-handle"></div>
+    <div id="eventHead" class="small"></div>
+    <h2 id="eventTitle"></h2>
+    <p id="eventBody"></p>
+    <div id="eventAlert" class="event-alert hidden" role="alert"></div>
+    <div id="eventChoices" class="choices"></div>
+    <div class="small">行情已暂停，选完继续。每个选择都会改变关系、股价或现金。</div>
+  </div>
+</div>
 
 <script src="engine.js"></script>
 <script src="app.js"></script>
