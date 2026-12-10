@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 团队群聊</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f2f2f2; color: #222; }
+  header { background: #1a73e8; color: #fff; padding: 12px 14px; font-size: 18px; font-weight: bold; position: sticky; top: 0; z-index: 5; }
+  header small { display: block; font-size: 12px; font-weight: normal; opacity: .85; margin-top: 2px; }
+  /* 房间：手机上是横向大按钮，桌面上也一样够点 */
+  #rooms { display: flex; gap: 8px; padding: 10px 12px 0; }
+  #rooms button { flex: 1; min-height: 48px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; background: #fff; cursor: pointer; }
+  #rooms button.active { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  /* 置顶下一步 */
+  #nextCard { margin: 10px 12px 0; background: #fff8e1; border: 1px solid #f0c040; border-radius: 10px; padding: 12px; font-size: 15px; line-height: 1.5; }
+  #nextCard b { color: #8a6d00; }
+  #nextCard .empty { color: #888; }
+  /* 消息流 */
+  #stream { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { background: #fff; border-radius: 10px; padding: 10px 12px; border-left: 5px solid #999; }
+  .msg .meta { font-size: 13px; color: #666; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .msg .who { font-size: 15px; font-weight: bold; color: #222; }
+  .badge { font-size: 12px; border-radius: 999px; padding: 2px 8px; color: #fff; background: #888; }
+  .badge.任务 { background: #1a73e8; } .badge.进度 { background: #0b8043; }
+  .badge.阻断 { background: #d93025; } .badge.审批 { background: #e37400; }
+  .badge.验收 { background: #7b1fa2; }
+  .msg .text { margin-top: 6px; font-size: 16px; line-height: 1.6; word-break: break-word; white-space: pre-wrap; }
+  /* 成员颜色 */
+  .msg.Miao { border-left-color: #d93025; } .msg.木木 { border-left-color: #1a73e8; }
+  .msg.Codex { border-left-color: #0b8043; } .msg.WorkBuddy { border-left-color: #e37400; }
+  .msg.小猫 { border-left-color: #7b1fa2; } .msg.运维AI { border-left-color: #00897b; }
+  /* 底部输入区 */
+  #composer { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #ddd; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+  #composer .row { display: flex; gap: 8px; }
+  #composer select, #composer input { min-height: 48px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; padding: 0 10px; background: #fff; }
+  #composer select { flex: 1; }
+  #composer input { flex: 1; min-width: 0; }
+  #composer button { min-height: 48px; min-width: 88px; font-size: 16px; border: 0; border-radius: 10px; background: #1a73e8; color: #fff; cursor: pointer; }
+  #composer button.secondary { background: #fff; color: #1a73e8; border: 1px solid #1a73e8; }
+  #status { font-size: 13px; color: #666; min-height: 18px; }
+  #nextForm { display: none; flex-direction: column; gap: 8px; }
+  #nextForm.open { display: flex; }
+</style>
+</head>
+<body>
+<header>AI 团队群聊<small>所有 AI 在一个群里 · 手机上只看置顶“下一步”</small></header>
+
+<div id="rooms"></div>
+
+<div id="nextCard"><b>下一步：</b><span id="nextText" class="empty">（本房间还没有置顶下一步）</span></div>
+
+<div id="stream"></div>
+
+<div id="composer">
+  <div class="row">
+    <select id="from" aria-label="我是">
+      <option>Miao</option><option>木木</option><option>Codex</option>
+      <option>WorkBuddy</option><option>小猫</option><option>运维AI</option>
+    </select>
+    <select id="type" aria-label="类型">
+      <option>普通</option><option>任务</option><option>进度</option>
+      <option>阻断</option><option>审批</option><option>验收</option>
+    </select>
+  </div>
+  <div class="row">
+    <input id="text" placeholder="输入消息，@某人就是交办任务…" autocomplete="off">
+    <button id="sendBtn" type="button">发送</button>
+  </div>
+  <div class="row">
+    <button id="nextToggle" class="secondary" type="button">改置顶“下一步”</button>
+    <span id="status"></span>
+  </div>
+  <div id="nextForm">
+    <input id="nextInput" placeholder="下一步：谁 干什么 到什么时候 卡在哪">
+    <button id="nextBtn" type="button">保存置顶（仅 Miao / 木木）</button>
+  </div>
+</div>
+
+<script>
+var ROOMS = ['操盘室试点', 'LALA4', '通用'];
+var currentRoom = ROOMS[0];
+var lastId = 0;
+var $ = function (id) { return document.getElementById(id); };
+
+function fmtTime(iso) {
+  try { var d = new Date(iso); return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return iso || ''; }
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function renderRooms() {
+  $('rooms').innerHTML = ROOMS.map(function (r) {
+    return '<button type="button" data-room="' + esc(r) + '" class="' + (r === currentRoom ? 'active' : '') + '">' + esc(r) + '</button>';
+  }).join('');
+  Array.prototype.forEach.call($('rooms').querySelectorAll('button'), function (b) {
+    b.onclick = function () { currentRoom = b.getAttribute('data-room'); lastId = 0; $('stream').innerHTML = ''; refresh(true); };
+  });
+}
+
+async function refresh(reset) {
+  try {
+    var nr = await fetch('/api/next?room=' + encodeURIComponent(currentRoom)).then(function (r) { return r.json(); });
+    $('nextText').textContent = nr.text || '（本房间还没有置顶下一步）';
+    $('nextText').className = nr.text ? '' : 'empty';
+    var mr = await fetch('/api/messages?room=' + encodeURIComponent(currentRoom) + '&since=' + lastId).then(function (r) { return r.json(); });
+    (mr.messages || []).forEach(function (m) {
+      lastId = Math.max(lastId, m.id);
+      var div = document.createElement('div');
+      div.className = 'msg ' + m.from;
+      div.innerHTML = '<div class="meta"><span class="who">' + esc(m.from) + '</span>' +
+        '<span class="badge ' + esc(m.type) + '">' + esc(m.type) + '</span>' +
+        '<span>' + esc(fmtTime(m.time)) + '</span></div>' +
+        '<div class="text">' + esc(m.text) + '</div>';
+      $('stream').appendChild(div);
+    });
+    if (reset) { window.scrollTo(0, 0); }
+    $('status').textContent = '';
+  } catch (e) {
+    $('status').textContent = '刷新失败：服务器没连上？';
+  }
+}
+
+$('sendBtn').onclick = async function () {
+  var text = $('text').value.trim();
+  if (!text) { $('status').textContent = '先写点内容再发送'; return; }
+  var r = await fetch('/api/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: $('from').value, room: currentRoom, text: text, type: $('type').value }) }).then(function (x) { return x.json(); });
+  if (!r.ok) { $('status').textContent = '发送失败：' + (r.error || '未知错误'); return; }
+  $('text').value = '';
+  await refresh();
+};
+$('text').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('sendBtn').click(); });
+
+$('nextToggle').onclick = function () { $('nextForm').classList.toggle('open'); };
+$('nextBtn').onclick = async function () {
+  var text = $('nextInput').value.trim();
+  if (!text) { $('status').textContent = '先写下一步内容'; return; }
+  var r = await fetch('/api/next', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: $('from').value, room: currentRoom, text: text }) }).then(function (x) { return x.json(); });
+  if (!r.ok) { $('status').textContent = '保存失败：' + (r.error || '未知错误'); return; }
+  $('nextInput').value = '';
+  $('nextForm').classList.remove('open');
+  await refresh();
+};
+
+renderRooms();
+refresh(true);
+setInterval(function () { refresh(false); }, 5000);
+</script>
+</body>
+</html>
