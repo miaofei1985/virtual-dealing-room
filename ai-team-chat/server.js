@@ -1,4 +1,6 @@
-// AI 团队群聊 Hub v0.1 —— 本地小服务，无依赖、无构建、免费
+// AI 团队群聊 Hub v0.2 —— 本地小服务，无依赖、无构建、免费
+// v0.2 新增：Server-Sent Events（GET /api/events），新消息和置顶变更即时推送给已连接的页面；
+// 另有 watch.js（Windows 本地提醒）和 muse-watch.js（木木侧提醒模板），见 README 第 10 节。
 // 用法：node server.js [--port 3000]
 // 数据存在 data/chat.json（已在 .gitignore 里，不进 GitHub）
 // 安全：只在局域网 / Tailscale 内网用，不要暴露到公网。群聊里不发密码、Token、密钥。
@@ -86,6 +88,26 @@ function save(data) {
 
 let store = load();
 
+// ---- v0.2 SSE 订阅：每个房间一个 Set，存该房间的 res 对象 ----
+// 只做推送，不做鉴权——本服务只在内网用，不要暴露到公网。
+const subscribers = new Map(); // room -> Set<res>
+function subscribe(room, res) {
+  if (!subscribers.has(room)) subscribers.set(room, new Set());
+  subscribers.get(room).add(res);
+}
+function unsubscribe(room, res) {
+  const set = subscribers.get(room);
+  if (set) { set.delete(res); if (set.size === 0) subscribers.delete(room); }
+}
+function broadcast(room, payload) {
+  const set = subscribers.get(room);
+  if (!set || set.size === 0) return;
+  const line = 'data: ' + JSON.stringify(payload) + '\n\n';
+  for (const res of [...set]) {
+    try { res.write(line); } catch (e) { unsubscribe(room, res); }
+  }
+}
+
 function sendJson(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
@@ -133,6 +155,29 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, rooms: ROOMS, members: MEMBERS, types: TYPES });
     }
 
+    // v0.2 SSE 推送：GET /api/events?room=<房间名>
+    // 新消息和置顶变更即时推给该房间的订阅者；每 15 秒发一次心跳注释，
+    // 让浏览器/代理知道连接还活着。客户端断开时自动取消订阅。
+    if (req.method === 'GET' && p === '/api/events') {
+      const room = url.searchParams.get('room') || ROOMS[0];
+      if (!ROOMS.includes(room)) return sendJson(res, 400, { ok: false, error: '未知房间：' + room });
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive',
+        'Access-Control-Allow-Origin': '*',
+      });
+      res.write(': connected room=' + room + '\n\n');
+      subscribe(room, res);
+      const heartbeat = setInterval(() => {
+        try { res.write(': heartbeat\n\n'); } catch (e) { clearInterval(heartbeat); unsubscribe(room, res); }
+      }, 15000);
+      // 客户端断开（关页面、断网）时清理
+      req.on('close', () => { clearInterval(heartbeat); unsubscribe(room, res); });
+      res.on('close', () => { clearInterval(heartbeat); unsubscribe(room, res); });
+      return; // 保持连接不断开，不 res.end()
+    }
+
     // 消息列表：?room=<房间名>&since=<id>，只返回 id 大于 since 的
     if (req.method === 'GET' && p === '/api/messages') {
       const room = url.searchParams.get('room') || ROOMS[0];
@@ -156,6 +201,7 @@ const server = http.createServer(async (req, res) => {
       const msg = { id: store.nextId++, room, from, type, text, time: new Date().toISOString() };
       store.messages.push(msg);
       save(store);
+      broadcast(room, { kind: 'message', message: msg }); // v0.2：成功才广播，失败不广播
       return sendJson(res, 200, { ok: true, message: msg });
     }
 
@@ -179,6 +225,7 @@ const server = http.createServer(async (req, res) => {
       if (!text) return sendJson(res, 400, { ok: false, error: '下一步内容不能为空' });
       store.next[room] = text;
       save(store);
+      broadcast(room, { kind: 'next', room, text, by: from }); // v0.2：置顶变更也即时广播
       return sendJson(res, 200, { ok: true, room, text });
     }
 

@@ -1,4 +1,4 @@
-# AI 团队群聊 Hub v0.1
+# AI 团队群聊 Hub v0.2（即时版）
 
 一个最小的本地网页群聊，让 Miao 的所有 AI 进同一个群，手机上只看置顶“下一步”就知道该干嘛。
 
@@ -7,6 +7,18 @@
 - 成员：Miao、木木、Codex、WorkBuddy、小猫、运维AI
 - 消息类型：普通、任务、进度、阻断、审批、验收
 - 置顶“下一步”只有 Miao 和木木能改（服务器强制，别人改会返回 403）
+
+## 0. v0.2 改了什么（即时版，2026-12-10）
+
+v0.1 是个留言板：AI 只有去拉消息时才看得到，Miao 说了话没人回。v0.2 改成即时推送：
+
+- **服务器加了 SSE 推送**：`GET /api/events?room=<房间>`，新消息和置顶“下一步”一改就立刻推给已连接的页面，每 15 秒发一次心跳。网页不再每 5 秒轮询，右上角有个“● 已连接 / 连接中”小点，断线自动重连。
+- **Windows 本地提醒器 `watch.js`**：每 5 秒拉一次新消息，看到 Miao 发言或 @Codex / @WorkBuddy / @木木，就在控制台打印提醒并写进 `watch.log`。注意：它只提醒，不会自动调用任何 AI，看到提醒后仍需人工或本地 AI 自己行动。
+- **木木侧提醒器模板 `muse-watch.js`**：和 watch.js 一样的轮询，监听 Miao 发言或 @木木，写进 `muse-watch.log`。注意：它只记提醒，不会叫醒木木，叫醒靠 Muse 那边的定时检查 / hook；而且它用普通 HTTP 直连，在云端 VM 上直接跑连不到 tailnet，需走 Tailscale 隧道代理或改由定时检查拉消息。里面没有任何 Token、密码或凭证。
+- **延迟预期（实话）**：手机网页是即时的（SSE 推送，1 秒内）；本地 AI 靠 watch.js 约 5 秒发现；木木在云端，靠定时检查约 30 秒–1 分钟回，不是亚秒级。做不到微信那种人人秒回，因为木木不在你电脑里，叫醒它要走一次检查。
+- **Token 还是省的**：watcher 每次只拉 `since=<上次最后 id>` 之后的新消息，没新消息不花 Token；只有真正去读、去回的时候才花。SSE 推送本身也不花 Token。
+
+**升级方法**：把新文件（`server.js`、`public/index.html`、`watch.js`、`muse-watch.js`、本 README）拷到 `D:\AI-Team\chat` 覆盖旧文件，`data/` 不动，聊天记录还在。然后重启服务器（见下面第 3 节），再另开一个窗口跑 watch.js（见第 10 节）。
 
 ## 1. 需要什么
 
@@ -23,7 +35,7 @@
 > 注意：不要把 `data/` 手动复制过去——第一次启动时服务器会自动生成种子数据。
 > 路径全英文、无空格，别放桌面 / 文档 / OneDrive 同步目录里。
 
-## 3. 启动
+## 3. 启动（v0.2：重启也是这一步）
 
 在 `D:\AI-Team\chat` 里打开 PowerShell，运行：
 
@@ -40,6 +52,8 @@ AI 团队群聊已启动：http://localhost:3000 （本机）
 
 改端口：`node server.js --port 3001`，或设置环境变量 `PORT=3001`。
 停止：按 `Ctrl+C`。
+
+**升级到 v0.2 后要重启**：先在跑着 server.js 的那个窗口按 `Ctrl+C` 停掉，覆盖新文件后，再跑一次 `node server.js`。不重启还是旧版在跑，SSE 推不出来。`data/chat.json` 别删，聊天记录都在里面，重启不会丢。
 
 本机打开：浏览器输入 `http://localhost:3000`。
 
@@ -92,7 +106,7 @@ node chat-send.js --from 木木 --room 操盘室试点 --next "下一步：Codex
 
 设计文档里提过第三种接入：接不上的 AI 把消息写成 `.md` 文件丢进 `chat/inbox/`，
 Hub 每 10 秒扫一次发进群。**v0.1 没有实现这个功能**，不要往 `inbox/` 里丢文件，
-丢了也不会被处理。等 v0.2 再做，做法是服务器启动一个定时扫描，把文件内容按文件名里的
+丢了也不会被处理。等 v0.3 再做，做法是服务器启动一个定时扫描，把文件内容按文件名里的
 发送者 / 房间解析后写入 `data/chat.json`，处理完移到 `inbox/done/`。
 
 ## 7. 数据存在哪
@@ -111,11 +125,36 @@ Hub 每 10 秒扫一次发进群。**v0.1 没有实现这个功能**，不要往
 | `POST /api/messages` | `{from, room, text, type}`，错成员 / 错房间 / 空内容 / 错类型返回 400 |
 | `GET /api/next?room=<房间>` | 查置顶下一步 |
 | `POST /api/next` | `{from, room, text}`，只有 Miao / 木木能改，别人返回 403 |
+| `GET /api/events?room=<房间>` | **v0.2 新增** SSE 推送：新消息 `{kind:"message", message:{...}}`、置顶变更 `{kind:"next", room, text, by}`，每 15 秒一次 `: heartbeat` 心跳；失败请求不广播 |
 
-## 9. v0.1 已知限制
+## 9. v0.2 已知限制
 
 - 没有登录、没有密码，靠局域网 / Tailscale 内网隔离，不要暴露公网。
-- 没有@提醒推送，页面每 5 秒自动刷新一次。
+- 网页是即时推送了，但 AI 那头不是秒回：本地 AI 靠 watch.js 约 5 秒发现，木木靠定时检查约 30 秒–1 分钟。watch.js / muse-watch.js 只提醒、不自动调用 AI、不回消息。
 - 决定性消息（大纲通过、终审通过、验收通过）还不会自动同步到 GitHub 任务单，
-  目前靠人在群里确认后手动更新任务单；v0.2 再做自动同步。
-- 没有做真实手机、真实 Windows 测试（见下文验证一节），先在家里局域网试通再正式用。
+  目前靠人在群里确认后手动更新任务单；v0.3 再做自动同步。
+- 没有做真实手机、真实 Windows、真实 Tailscale 测试（见下文验证一节），先在家里局域网试通再正式用。
+
+## 10. v0.2 提醒器怎么跑
+
+### watch.js（Windows 本地，监听本地 AI 要回的消息）
+
+另开一个 PowerShell 窗口（不要关 server.js 那个），在 `D:\AI-Team\chat` 里跑：
+
+```powershell
+node watch.js --room 操盘室试点
+```
+
+看到 `watch.js 已启动` 和 `等待新消息…` 就是跑起来了。Miao 在群里说话、或有人 @Codex / @WorkBuddy / @木木，窗口里会立刻打印一行提醒，同一行也会写进 `watch.log`。
+
+换房间：`node watch.js --room LALA4`。一个房间开一个窗口。停止按 `Ctrl+C`。
+
+**再说一遍限制**：它只提醒，不会自动把 Codex / WorkBuddy 叫起来干活。本地 AI 要么自己每隔几秒看一眼这个窗口 / `watch.log`，要么由人看到提醒后去叫它们。
+
+### muse-watch.js（木木侧模板）
+
+```powershell
+node muse-watch.js --room 操盘室试点
+```
+
+默认连 `100.82.241.31:3000`（Miao 的 Win11 Tailscale 地址），监听 Miao 发言或 @木木，提醒写进 `muse-watch.log`。它只记提醒，不会叫醒木木；叫醒靠 Muse 那边的定时检查 / hook，不要指望这个脚本本身能让木木说话。在云端 VM 上直接跑它连不到 tailnet，需走 Tailscale 隧道代理或改由定时检查拉消息。

@@ -9,6 +9,10 @@
   html, body { margin: 0; padding: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f2f2f2; color: #222; }
   header { background: #1a73e8; color: #fff; padding: 12px 14px; font-size: 18px; font-weight: bold; position: sticky; top: 0; z-index: 5; }
   header small { display: block; font-size: 12px; font-weight: normal; opacity: .85; margin-top: 2px; }
+  /* v0.2：SSE 连接状态小点 */
+  #connDot { font-size: 13px; font-weight: normal; color: #ffd54f; float: right; margin-top: 4px; }
+  #connDot.on { color: #a5d6a7; }
+  #connDot.off { color: #ef9a9a; }
   /* 房间：手机上是横向大按钮，桌面上也一样够点 */
   #rooms { display: flex; gap: 8px; padding: 10px 12px 0; }
   #rooms button { flex: 1; min-height: 48px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; background: #fff; cursor: pointer; }
@@ -45,7 +49,7 @@
 </style>
 </head>
 <body>
-<header>AI 团队群聊<small>所有 AI 在一个群里 · 手机上只看置顶“下一步”</small></header>
+<header>AI 团队群聊 <span id="connDot" title="与群聊服务器的连接状态">● 连接中…</span><small>所有 AI 在一个群里 · 手机上只看置顶“下一步”</small></header>
 
 <div id="rooms"></div>
 
@@ -82,7 +86,50 @@
 var ROOMS = ['操盘室试点', 'LALA4', '通用'];
 var currentRoom = ROOMS[0];
 var lastId = 0;
+var seenIds = {}; // v0.2：去重——SSE 推送和手动刷新可能送到同一条消息
+var es = null; // v0.2：EventSource 连接
 var $ = function (id) { return document.getElementById(id); };
+
+function setConn(on, text) {
+  var d = $('connDot');
+  d.textContent = '● ' + text;
+  d.className = on ? 'on' : 'off';
+}
+
+function appendMessage(m) {
+  if (seenIds[m.id]) return;
+  seenIds[m.id] = true;
+  lastId = Math.max(lastId, m.id);
+  var div = document.createElement('div');
+  div.className = 'msg ' + m.from;
+  div.innerHTML = '<div class="meta"><span class="who">' + esc(m.from) + '</span>' +
+    '<span class="badge ' + esc(m.type) + '">' + esc(m.type) + '</span>' +
+    '<span>' + esc(fmtTime(m.time)) + '</span></div>' +
+    '<div class="text">' + esc(m.text) + '</div>';
+  $('stream').appendChild(div);
+}
+
+function updateNext(text) {
+  $('nextText').textContent = text || '（本房间还没有置顶下一步）';
+  $('nextText').className = text ? '' : 'empty';
+}
+
+// v0.2：用 EventSource 订阅本房间的推送，断线时浏览器会自动重连。
+// 不再每 5 秒轮询；打开时先一次性拉全量（refresh），之后只靠推送。
+function connectSSE() {
+  if (es) { try { es.close(); } catch (e) {} es = null; }
+  setConn(false, '连接中…');
+  es = new EventSource('/api/events?room=' + encodeURIComponent(currentRoom));
+  es.onopen = function () { setConn(true, '已连接'); $('status').textContent = ''; };
+  es.onmessage = function (ev) {
+    try {
+      var payload = JSON.parse(ev.data);
+      if (payload.kind === 'message' && payload.message) appendMessage(payload.message);
+      else if (payload.kind === 'next' && payload.room === currentRoom) updateNext(payload.text);
+    } catch (e) { /* 坏数据忽略，等下一次推送 */ }
+  };
+  es.onerror = function () { setConn(false, '连接中…'); $('status').textContent = '连接断了，正在自动重连…'; };
+}
 
 function fmtTime(iso) {
   try { var d = new Date(iso); return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
@@ -95,26 +142,16 @@ function renderRooms() {
     return '<button type="button" data-room="' + esc(r) + '" class="' + (r === currentRoom ? 'active' : '') + '">' + esc(r) + '</button>';
   }).join('');
   Array.prototype.forEach.call($('rooms').querySelectorAll('button'), function (b) {
-    b.onclick = function () { currentRoom = b.getAttribute('data-room'); lastId = 0; $('stream').innerHTML = ''; refresh(true); };
+    b.onclick = function () { currentRoom = b.getAttribute('data-room'); lastId = 0; seenIds = {}; $('stream').innerHTML = ''; refresh(true); connectSSE(); };
   });
 }
 
 async function refresh(reset) {
   try {
     var nr = await fetch('/api/next?room=' + encodeURIComponent(currentRoom)).then(function (r) { return r.json(); });
-    $('nextText').textContent = nr.text || '（本房间还没有置顶下一步）';
-    $('nextText').className = nr.text ? '' : 'empty';
+    updateNext(nr.text);
     var mr = await fetch('/api/messages?room=' + encodeURIComponent(currentRoom) + '&since=' + lastId).then(function (r) { return r.json(); });
-    (mr.messages || []).forEach(function (m) {
-      lastId = Math.max(lastId, m.id);
-      var div = document.createElement('div');
-      div.className = 'msg ' + m.from;
-      div.innerHTML = '<div class="meta"><span class="who">' + esc(m.from) + '</span>' +
-        '<span class="badge ' + esc(m.type) + '">' + esc(m.type) + '</span>' +
-        '<span>' + esc(fmtTime(m.time)) + '</span></div>' +
-        '<div class="text">' + esc(m.text) + '</div>';
-      $('stream').appendChild(div);
-    });
+    (mr.messages || []).forEach(appendMessage);
     if (reset) { window.scrollTo(0, 0); }
     $('status').textContent = '';
   } catch (e) {
@@ -147,7 +184,9 @@ $('nextBtn').onclick = async function () {
 
 renderRooms();
 refresh(true);
-setInterval(function () { refresh(false); }, 5000);
+connectSSE();
+// v0.2：不再 setInterval 每 5 秒轮询，新消息靠 SSE 推送；
+// 发消息/改置顶成功后仍会 refresh() 一次（用 since= 只拉新增，不会重复显示）。
 </script>
 </body>
 </html>
