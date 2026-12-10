@@ -504,7 +504,9 @@ function doSellDown(kind, pct) {
   const t = listedTarget(kind); if (!t || !t.st) return;
   if (t.ipo.lockup > 0) { alert(`还在限售期，还剩 ${t.ipo.lockup} 天，不能减持`); return; }
   const held = t.isParent ? t.ipo.heldShares : t.sp.heldShares;
-  const shares = Math.floor(held * pct / 100) * 100;
+  // pct 是百分比（如 5 = 5%）：held*pct/100 已是股数，再除以 100 取整才是 100 股一手的股数；
+  // 旧代码多乘了一个 100，会卖出 100 倍。另钳制在持股以内，持股永不为负。
+  const shares = Math.min(Math.floor(held * pct / 100 / 100) * 100, held);
   if (shares <= 0) { alert('可减持股数不足'); return; }
   const proceeds = shares * t.st.price;
   S.cash += proceeds;

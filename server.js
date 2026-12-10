@@ -218,8 +218,13 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/api/reset') {
         const body = await readBody(req);
         if (!body) return send(res, 400, { ok: false, error: '未登录' });
+        const account = sessions.get(tokenFrom(body));
+        if (!account) return send(res, 401, { ok: false, error: '未登录或登录已过期，请重新登录' });
         const users = loadUsers();
-        if (users[account]) { users[account].state = null; saveUsers(users); }
+        if (!users[account]) return send(res, 404, { ok: false, error: '账号不存在' });
+        users[account].state = null;
+        users[account].updatedAt = new Date().toISOString();
+        saveUsers(users);
         return send(res, 200, { ok: true });
       }
 
