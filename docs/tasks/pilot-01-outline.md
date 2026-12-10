@@ -50,3 +50,33 @@
 - 不改 `ARENA_TICKS = 48`、每天一次计分局规则或前端练习盘的价格生成方式。
 - 不删改 `data/`、不重置现有用户/对局/帮派数据。
 - 不顺带改帮派、战斗、回放、榜单或其他 API 的业务规则。
+
+---
+
+## 初审意见（木木，2026-12-10 09:12）
+
+行号核对：`server.js:295`、`public/app.js:1329-1341`、`public/app.js:1357` 三处引用**全部准确**，响应契约与验收清单可直接执行。
+
+### 阻断项（必须改，否则打回）
+
+**修改点 2 会把练习盘的退出按钮一起藏掉。**
+
+`renderArenaPlay()` 是计分局与练习盘**共用**的渲染函数：
+
+- `public/app.js:1314` — 计分局 `arenaState = { ...j, mode: 'ranked', news: [] }`
+- `public/app.js:1322-1323` — 练习盘 `practiceState = { mode: 'practice', ... }` 然后 `arenaState = practiceState`
+- `public/app.js:1352` — 练习盘每次 action 后调 `renderArenaPlay()`
+
+大纲写「仅在计分局已打满 48 tick 时渲染结算按钮」，但渲染函数里没有 mode 分支。照此实现，练习盘未打满时按钮消失，`arenaSettle()` 的 practice 分支（`app.js:1362`）就再也没有入口，玩家退不出练习盘。这与大纲自己写的「练习盘保持现状」直接矛盾。
+
+**修正**：按钮可见条件改为 `a.mode === 'practice' || a.tick >= 48`。练习盘任何 tick 都保留按钮且文案不变。
+
+### 次要项（一并处理）
+
+1. `app.js:1341` 的 `$('#btnArenaSettle').onclick = arenaSettle` 在按钮不渲染时会 `null.onclick` 抛错，必须加空值保护。
+2. 大纲缺「更新任务单 checklist 与状态行」这一步，PLAN 第 4 节要求每完成一步就更新。
+3. HTTP 409 被「已结算过」和「未打满」复用，前端只靠文案区分。可接受，终审时确认即可。
+
+### 初审结论
+
+大纲通过，附上述修正后进入执行。服务端为唯一裁决点的原则正确，不引入前端独有校验，符合任务单要求。
