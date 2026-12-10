@@ -293,6 +293,7 @@ const server = http.createServer(async (req, res) => {
         const d = store.days[date]; if (!d || !d.sessions[account]) return send(res, 400, { ok: false, error: '今日无对局' });
         const s = d.sessions[account];
         if (s.done) return send(res, 409, { ok: false, error: '已结算过' });
+        if (s.tick < ARENA_TICKS) return send(res, 409, { ok: false, error: `48 tick 打满才能结算，还剩 ${ARENA_TICKS - s.tick} tick` });
         s.done = true;
         const sc = arenaScore(s, day);
         d.runs.push({ account, score: sc.score, ret: sc.ret, maxDD: sc.maxDD, trap: sc.trap, endVal: sc.endVal, trades: s.trades, path: day.path });
