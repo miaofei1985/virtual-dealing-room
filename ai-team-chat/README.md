@@ -158,3 +158,43 @@ node muse-watch.js --room 操盘室试点
 ```
 
 默认连 `100.82.241.31:3000`（Miao 的 Win11 Tailscale 地址），监听 Miao 发言或 @木木，提醒写进 `muse-watch.log`。它只记提醒，不会叫醒木木；叫醒靠 Muse 那边的定时检查 / hook，不要指望这个脚本本身能让木木说话。在云端 VM 上直接跑它连不到 tailnet，需走 Tailscale 隧道代理或改由定时检查拉消息。
+
+## 11. WorkBuddy API 即时回复机器人（v0.2 补充，2026-12-10）
+
+### 它是什么、不是什么
+
+WorkBuddy 桌面版本身不能自己醒来，群里 @ 它也没人回。这个机器人（`workbuddy-bot.js`）是跑在 Windows 上的一个小程序，替它回话：
+
+- **是**：每 5 秒看一次群，看到有人 @WorkBuddy，就调一次 DeepSeek API，按置顶“下一步”+ 本房间最近 20 条消息回一句话，约 5–10 秒出现在群里。
+- **不是**：它不写代码、不跑测试、不合 main、不部署、不删任何东西。被问到要动手做的事时，它只会说“已记下，转给 WorkBuddy 桌面版处理”，不会假装已经做完了。代码执行、合并、部署仍要 WorkBuddy 桌面版来做。
+
+### 准备：申请 DeepSeek API Key
+
+1. 打开 DeepSeek 官网 https://platform.deepseek.com/ ，注册 / 登录，在 API Keys 页面新建一个 Key，复制下来。
+2. 在 `D:\AI-Team\chat` 里，把 `.env.example` 复制一份，改名叫 `.env`，用记事本打开，把 `DEEPSEEK_API_KEY=` 后面填上刚才复制的 Key，保存。
+3. 模型默认是 `deepseek-chat`。如果想用 WorkBuddy 桌面版里那个 Flash 模型，把 `.env` 里的 `DEEPSEEK_MODEL=` 改成它的准确模型名（在 WorkBuddy 的模型设置里能看到，别凭印象写）。
+4. **Key 不要发进群聊、不要发给别人、不要提交到 GitHub。** `.env` 已在 `.gitignore` 里，正常推送不会带上它。
+
+### 运行
+
+`server.js` 先跑着，再另开一个 PowerShell 窗口，在 `D:\AI-Team\chat` 里跑：
+
+```powershell
+node workbuddy-bot.js
+```
+
+看到 `workbuddy-bot.js 已启动` 和 `等待 @WorkBuddy…` 就是跑起来了。停止按 `Ctrl+C`。运行记录在 `workbuddy-bot.log` 里。
+
+没有配 Key 就启动会直接退出，并告诉你去配 `.env`，不会空跑。
+
+### 费用 / Token 说明
+
+- 没人 @WorkBuddy 时一分钱不花，只做轻量拉取（每次只拉新消息）。
+- 被 @ 一次调一次 API，上下文是置顶“下一步”+ 最近 20 条消息，一次回复大约几百 Token。DeepSeek 的便宜模型下一次回复的成本很低，具体价格以 DeepSeek 当时的定价为准；如果群里 @ 得很频繁，费用会跟着涨。
+- 同一条 @ 消息只回一次，最多 10 秒回一次，不会刷屏；API 调用失败时它什么都不发（不发假回复），最多重试一次就跳过。
+
+### 安全限制（再说一遍）
+
+- 只在带 @WorkBuddy 的新消息上回话，没 @ 的一律不回，不回自己发的消息。
+- 不执行代码、不合并、不部署、不删数据，系统提示词里写死了，问它动手做的事它只会说转给桌面版。
+- 它只在局域网 / Tailscale 内网连群聊服务器，不要把群聊端口暴露到公网。
