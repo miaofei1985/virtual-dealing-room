@@ -140,15 +140,19 @@ async function askDeepSeek(room, nextStep, recent, trigger) {
   return String(reply).trim();
 }
 
-// ---- 状态：每个房间的 lastId、已处理过的触发 id、重试次数 ----
+// ---- 状态：每个房间的 lastId、已处理过的触发 id、待重试队列、重试次数 ----
 const lastId = {};
 const handled = new Set(); // 触发消息 id（处理完就记下，不重复回）
 const retries = new Map(); // 触发消息 id -> 已重试次数
+const pending = []; // 待处理/待重试的触发，元素 {room, msg}
+const MAX_PENDING = 50; // 防止服务器长时间不可用时无限堆积
 let lastReplyAt = 0;
 let polling = false;
 
+// 返回值：true = 这条触发已了结（回成功 / 或已放弃，不必再试）
+//         false = 本次失败但还能再试一次，留在 pending 里等下一轮
 async function handleTrigger(room, trigger) {
-  if (handled.has(trigger.id)) return;
+  if (handled.has(trigger.id)) return true;
   // 限速：距上次回复不到 10 秒，等一等再回（不丢触发）
   const wait = MIN_REPLY_GAP_MS - (Date.now() - lastReplyAt);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -161,11 +165,8 @@ async function handleTrigger(room, trigger) {
     const all = await chatGet('/api/messages?room=' + encodeURIComponent(room) + '&since=0');
     recent = (all.messages || []).slice(-20);
   } catch (e) {
-    log(`触发 id=${trigger.id}：拉上下文失败（${e.message}），本次跳过，下次轮询重试一次`);
-    const n = (retries.get(trigger.id) || 0) + 1;
-    if (n >= 2) { handled.add(trigger.id); log(`触发 id=${trigger.id}：已重试 ${n} 次，放弃`); }
-    else retries.set(trigger.id, n);
-    return;
+    log(`触发 id=${trigger.id}：拉上下文失败（${e.message}）`);
+    return giveUpOrRetry(trigger.id);
   }
   let reply;
   try {
@@ -173,10 +174,7 @@ async function handleTrigger(room, trigger) {
     log(`DeepSeek 调用成功（模型 ${MODEL}），回复 ${reply.length} 字`);
   } catch (e) {
     log(`触发 id=${trigger.id}：DeepSeek 调用失败（${e.message}），不发假回复`);
-    const n = (retries.get(trigger.id) || 0) + 1;
-    if (n >= 2) { handled.add(trigger.id); log(`触发 id=${trigger.id}：已重试 ${n} 次，放弃`); }
-    else retries.set(trigger.id, n);
-    return;
+    return giveUpOrRetry(trigger.id);
   }
   try {
     const posted = await chatPostMessage(room, reply);
@@ -184,18 +182,31 @@ async function handleTrigger(room, trigger) {
     handled.add(trigger.id);
     retries.delete(trigger.id);
     log(`已回帖：消息 id=${posted.id}（回复触发 id=${trigger.id}）`);
+    return true;
   } catch (e) {
-    log(`触发 id=${trigger.id}：回帖失败（${e.message}），下次轮询重试一次`);
-    const n = (retries.get(trigger.id) || 0) + 1;
-    if (n >= 2) { handled.add(trigger.id); log(`触发 id=${trigger.id}：已重试 ${n} 次，放弃`); }
-    else retries.set(trigger.id, n);
+    log(`触发 id=${trigger.id}：回帖失败（${e.message}）`);
+    return giveUpOrRetry(trigger.id);
   }
+}
+
+function giveUpOrRetry(id) {
+  const n = (retries.get(id) || 0) + 1;
+  if (n >= 2) {
+    handled.add(id);
+    retries.delete(id);
+    log(`触发 id=${id}：已重试 ${n} 次，放弃`);
+    return true;
+  }
+  retries.set(id, n);
+  log(`触发 id=${id}：第 ${n} 次失败，留在队列里等下一轮重试`);
+  return false;
 }
 
 async function pollOnce() {
   if (polling) return;
   polling = true;
   try {
+    // 1) 拉新消息，只入队，不在这里处理
     for (const room of ROOMS) {
       let data;
       try {
@@ -209,8 +220,24 @@ async function pollOnce() {
         if (msg.from === 'WorkBuddy') continue; // 不回自己
         if (!String(msg.text || '').includes('@WorkBuddy')) continue; // 没 @ 就不回
         if (handled.has(msg.id)) continue;
-        await handleTrigger(room, msg);
+        if (pending.some((p) => p.msg.id === msg.id)) continue;
+        pending.push({ room, msg });
       }
+    }
+    if (pending.length > MAX_PENDING) {
+      const drop = pending.splice(0, pending.length - MAX_PENDING);
+      for (const p of drop) handled.add(p.msg.id);
+      log(`待处理队列超过 ${MAX_PENDING} 条，丢弃最旧 ${drop.length} 条`);
+    }
+    // 2) 顺序处理队列；失败的留在队列里，下一轮再试
+    //    注意：lastId 已经前进过，所以必须靠这个队列才能真的重试，
+    //    否则失败的那条永远不会再被拉到。
+    for (let i = 0; i < pending.length; ) {
+      const item = pending[i];
+      if (handled.has(item.msg.id)) { pending.splice(i, 1); continue; }
+      const done = await handleTrigger(item.room, item.msg);
+      if (done) pending.splice(i, 1);
+      else i++;
     }
   } finally {
     polling = false;
