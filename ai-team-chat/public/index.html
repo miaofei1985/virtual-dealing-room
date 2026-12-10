@@ -110,8 +110,10 @@ function appendMessage(m) {
 }
 
 function updateNext(text) {
-  $('nextText').textContent = text || '（本房间还没有置顶下一步）';
-  $('nextText').className = text ? '' : 'empty';
+  // 约定置顶文本本身以「下一步：」开头，卡片已有前缀，去掉重复的
+  var t = String(text || '').replace(/^\s*下一步\s*[:：]\s*/, '');
+  $('nextText').textContent = t || '（本房间还没有置顶下一步）';
+  $('nextText').className = t ? '' : 'empty';
 }
 
 // v0.2：用 EventSource 订阅本房间的推送，断线时浏览器会自动重连。
