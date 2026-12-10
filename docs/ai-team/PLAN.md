@@ -55,10 +55,10 @@
 
 ## 6. 你电脑上的准备清单（试点前一次性做完）
 
-1. Codex：登录你的 Codex 账号（Plus / Pro 都行，确认剩余额度），在你电脑上建工作目录，克隆 `miaofei1985/virtual-dealing-room`。
-2. WorkBuddy：装桌面端，工作目录指向同一个仓库克隆，模型选 DeepSeek V4.1 Flash，先签到领积分，确认能读写该目录。
+1. Codex：免费版，已确认。Windows 桌面版登录，模型只有 GPT-6 Luna，额度未公开且有限，只做大纲和终审，一次任务最多两次调用。
+2. WorkBuddy：装 Windows 桌面端（5.11.0+），工作目录指向同一个仓库克隆，模型选 DeepSeek V4.1 Flash，先签到领积分，确认能读写该目录。
 3. GitHub：确认你电脑上的 git 能 push 到该仓库（已有 PAT 的是我这边，你电脑上用你自己的登录）。
-4. 告诉我：Codex 是 Plus 还是 Pro、大概剩多少额度；WorkBuddy 装在 Windows 还是 Mac 上。缺任何一个，我就先调整分工，不硬上。
+4. 电脑：Windows，已确认。共享文件夹见第 8 节。
 
 ## 7. 试点跑法（一个任务走通）
 
