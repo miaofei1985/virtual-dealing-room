@@ -9,6 +9,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 const ROOMS = ['操盘室试点', 'LALA4', '通用'];
 const MEMBERS = ['Miao', '木木', 'Codex', 'WorkBuddy', '小猫', '运维AI'];
@@ -72,7 +73,10 @@ function load() {
       return data;
     }
   } catch (e) {
-    console.error('读取 data/chat.json 失败，用种子数据重建：', e.message);
+    // 文件存在但解析不了：先备份再重建，绝不静默覆盖聊天记录
+    const bak = DATA_FILE + '.broken-' + Date.now();
+    try { fs.renameSync(DATA_FILE, bak); console.error(`读取 data/chat.json 失败（${e.message}），已备份到 ${path.basename(bak)}，用种子数据重建`); }
+    catch { console.error('读取 data/chat.json 失败，用种子数据重建：', e.message); }
   }
   const data = seedData();
   save(data);
@@ -236,14 +240,60 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// 端口：命令行 --port > 环境变量 PORT > 默认 3000
+// 端口：命令行 --port 3001 / --port=3001 > 环境变量 PORT > 默认 3000
 let port = 3000;
-const portArg = process.argv.find((a) => a.startsWith('--port='));
-if (portArg) port = parseInt(portArg.split('=')[1], 10) || 3000;
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === '--port' || argv[i] === '-p') port = parseInt(argv[i + 1], 10) || 3000;
+  else if (argv[i].startsWith('--port=')) port = parseInt(argv[i].slice(7), 10) || 3000;
+}
 if (process.env.PORT) port = parseInt(process.env.PORT, 10) || port;
 
+// 找出最可能是局域网的那张网卡：虚拟网卡（VirtualBox / WSL / Hyper-V）要排除，
+// 否则手机上会连到一个永远连不通的地址。
+function lanIPs() {
+  const out = [];
+  const nets = os.networkInterfaces();
+  const VIRTUAL = /virtual|vmware|vbox|virtualbox|hyper-?v|vethernet|docker|loopback|tap|tun|bluetooth/i;
+  const PHYSICAL = /wi-?fi|wlan|无线|以太网|ethernet|en\d|eth\d/i;
+  for (const name of Object.keys(nets)) {
+    for (const ni of nets[name] || []) {
+      if (ni.family !== 'IPv4' || ni.internal) continue;
+      const ip = ni.address;
+      if (/^169\.254\./.test(ip)) continue;      // 链路本地，手机连不上
+      if (/^198\.1[89]\./.test(ip)) continue;    // 基准测试保留段
+      let score = 0;
+      if (PHYSICAL.test(name)) score += 100;
+      if (VIRTUAL.test(name)) score -= 100;
+      if (/^192\.168\./.test(ip)) score += 30;
+      else if (/^10\./.test(ip)) score += 20;
+      else if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) score += 10;
+      if (/^192\.168\.56\./.test(ip)) score -= 60;  // VirtualBox 默认 host-only 网段
+      if (/\.1$/.test(ip)) score -= 40;             // 虚拟网卡常占 x.x.x.1
+      out.push({ ip, name, score });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out;
+}
+
 server.listen(port, '0.0.0.0', () => {
+  const ips = lanIPs();
+  const tail = ips.filter(x => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(x.ip) || /tailscale/i.test(x.name));
+  const rest = ips.filter(x => !tail.includes(x));
   console.log(`AI 团队群聊已启动：http://localhost:${port} （本机）`);
-  console.log('局域网 / Tailscale 访问：http://<这台 Windows 的 IP>:' + port);
+  if (rest.length) {
+    console.log(`局域网访问：http://${rest[0].ip}:${port}  ← 手机连同一个 Wi-Fi 用这个`);
+    if (rest.length > 1) {
+      console.log('其他网卡（多半是虚拟网卡，手机连不上）：' + rest.slice(1, 4).map(x => `${x.ip}（${x.name}）`).join('、'));
+    }
+  } else {
+    console.log('局域网访问：未检测到非回环 IPv4 地址');
+  }
+  if (tail.length) {
+    console.log(`Tailscale 访问：http://${tail[0].ip}:${port}  ← 不在家 / 木木侧 muse-watch.js 用这个`);
+  } else {
+    console.log('Tailscale 访问：未检测到 Tailscale 地址（没装或没登录）');
+  }
   console.log('不要把这个端口暴露到公网。按 Ctrl+C 停止。');
 });
