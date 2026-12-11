@@ -293,6 +293,7 @@ const server = http.createServer(async (req, res) => {
         const d = store.days[date]; if (!d || !d.sessions[account]) return send(res, 400, { ok: false, error: '今日无对局' });
         const s = d.sessions[account];
         if (s.done) return send(res, 409, { ok: false, error: '已结算过' });
+        if (s.tick < ARENA_TICKS) return send(res, 409, { ok: false, error: `48 tick 打满才能结算，还剩 ${ARENA_TICKS - s.tick} tick` });
         s.done = true;
         const sc = arenaScore(s, day);
         d.runs.push({ account, score: sc.score, ret: sc.ret, maxDD: sc.maxDD, trap: sc.trap, endVal: sc.endVal, trades: s.trades, path: day.path });
@@ -336,9 +337,11 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const account = sessions.get(tokenFrom(body));
         if (!account) return send(res, 401, { ok: false, error: '未登录' });
+        const store = clanStore();
+        const existing = store.clans.find(c => c.members.some(m => m.account === account));
+        if (existing) return send(res, 409, { ok: false, error: `已在帮派「${existing.name}」中，一个账号只能在一个帮派里，不能再建帮` });
         const name = String(body.name || '').trim().slice(0, 12);
         if (!name) return send(res, 400, { ok: false, error: '帮派名不能为空' });
-        const store = clanStore();
         const code = crypto.randomBytes(3).toString('hex').toUpperCase();
         const clan = { id: 'clan-' + Date.now(), name, code, leader: account, points: 0, members: [{ account, role: '主操盘' }], createdAt: new Date().toISOString() };
         store.clans.push(clan); clanSave(store);
@@ -350,6 +353,8 @@ const server = http.createServer(async (req, res) => {
         const account = sessions.get(tokenFrom(body));
         if (!account) return send(res, 401, { ok: false, error: '未登录' });
         const store = clanStore();
+        const existing = store.clans.find(c => c.members.some(m => m.account === account));
+        if (existing) return send(res, 409, { ok: false, error: `已在帮派「${existing.name}」中，一个账号只能在一个帮派里，不能再加入其他帮派` });
         const clan = store.clans.find(c => c.code === String(body.code || '').trim().toUpperCase());
         if (!clan) return send(res, 404, { ok: false, error: '邀请码不存在' });
         if (clan.members.length >= 5) return send(res, 409, { ok: false, error: '帮派已满（最多 5 人）' });

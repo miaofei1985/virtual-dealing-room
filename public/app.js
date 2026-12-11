@@ -1335,10 +1335,11 @@ function renderArenaPlay() {
     <div class="hold-summary"><span>tick <b>${a.tick}/48</b></span><span>现价 <b>${a.price.toFixed(2)}元</b></span><span>现金 <b>${E.fmtMoney(a.cash)}</b></span><span>持仓 <b>${E.fmtNum(a.shares)}股</b></span><span>净值 <b>${E.fmtMoney(val)}</b></span></div>
     <div class="progress"><i style="width:${a.tick / 48 * 100}%"></i></div>
     <div id="arenaNews">${(a.news || []).map(n => `<div class="small">${n.real ? '📰' : '⚠️小作文？'} ${n.text}</div>`).join('')}</div>
-    <div class="row"><button data-ak="buy" class="btn-primary">买入 ¥30万</button><button data-ak="sell" class="btn-danger">卖出 ¥30万</button><button data-ak="hold">观望推进 1 tick</button><button id="btnArenaSettle">提前结算</button></div>
-    <div class="small">评分看收益、回撤和识破消息：假消息拉升前减仓、澄清后接回有加分。</div></div>`;
+    <div class="row"><button data-ak="buy" class="btn-primary">买入 ¥30万</button><button data-ak="sell" class="btn-danger">卖出 ¥30万</button><button data-ak="hold">观望推进 1 tick</button>${a.mode === 'practice' ? '<button id="btnArenaSettle">退出练习盘</button>' : (a.tick >= 48 ? '<button id="btnArenaSettle">结算</button>' : `<button id="btnArenaSettle" disabled>还剩 ${48 - a.tick} tick 才能结算</button>`)}</div>
+    <div class="small">评分看收益、回撤和识破消息：假消息拉升前减仓、澄清后接回有加分。计分局必须打满 48 tick 才能结算。</div></div>`;
   el.querySelectorAll('[data-ak]').forEach(b => b.onclick = () => arenaAction(b.dataset.ak));
-  $('#btnArenaSettle').onclick = arenaSettle;
+  const settleBtn = $('#btnArenaSettle');
+  if (settleBtn && !settleBtn.disabled) settleBtn.onclick = arenaSettle;
 }
 async function arenaAction(kind) {
   const a = arenaState; if (!a) return;
